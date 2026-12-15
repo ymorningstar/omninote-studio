@@ -12,3 +12,6 @@ reports/
 uploads/
 .env
 test_*.duckdb
+
+*.db-wal
+*.db-shm
