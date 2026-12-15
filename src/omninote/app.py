@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import hmac
+import json
 import os
 import secrets
 import shutil
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -96,10 +98,34 @@ def create_app(
     router: Router | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
+    first_run = Path(settings.database).parent / ".first-run.json"
     if not settings.pin:
-        settings.pin = "2468"  # local default; README insists on overriding for LAN
+        if first_run.exists():
+            try:
+                settings.pin = json.loads(first_run.read_text(encoding="utf-8"))["pin"]
+            except Exception:
+                settings.pin = ""
+        if not settings.pin:
+            settings.pin = f"{secrets.randbelow(900000) + 100000:06d}"
+            first_run.parent.mkdir(parents=True, exist_ok=True)
+            first_run.write_text(json.dumps({"pin": settings.pin}), encoding="utf-8")
+            try:
+                first_run.chmod(0o600)
+            except OSError:
+                pass
+            print(f"omninote first run: generated PIN {settings.pin} (saved to {first_run})", file=sys.stderr)
     if len(settings.vault_passphrase) < 8:
-        settings.vault_passphrase = "omninote-local-vault"
+        pass_path = Path(settings.database).parent / ".vault-passphrase"
+        if pass_path.exists():
+            settings.vault_passphrase = pass_path.read_text(encoding="utf-8").strip()
+        if len(settings.vault_passphrase) < 8:
+            settings.vault_passphrase = secrets.token_urlsafe(32)
+            pass_path.parent.mkdir(parents=True, exist_ok=True)
+            pass_path.write_text(settings.vault_passphrase, encoding="utf-8")
+            try:
+                pass_path.chmod(0o600)
+            except OSError:
+                pass
     settings.validate()
     settings.uploads.mkdir(parents=True, exist_ok=True)
 
