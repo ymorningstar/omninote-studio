@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from .duck import DuckError, TableStore
 from .indexer import KnowledgeIndex
 from .ingest import ingest_file
-from .providers import PROVIDERS, Router, catalog_payload
+from .providers import PROVIDERS, ProviderError, Router, catalog_payload
 from .studio import exam, flashcards_csv, mindmap, podcast, slides
 from .vault import Vault, VaultError
 
@@ -308,6 +308,14 @@ def create_app(
         except VaultError as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
         return JSONResponse({"ok": True, "provider": provider_id, "redacted": Vault.redact(body.api_key)})
+
+    @app.get("/api/providers/{provider_id}/discover", dependencies=[Depends(authenticated)])
+    async def discover_provider(provider_id: str, base_url: str | None = None) -> JSONResponse:
+        try:
+            payload = await provider_router.discover_models(provider_id, base_url=base_url)
+        except ProviderError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+        return JSONResponse(payload)
 
     @app.get("/api/stats", dependencies=[Depends(authenticated)])
     async def stats() -> JSONResponse:

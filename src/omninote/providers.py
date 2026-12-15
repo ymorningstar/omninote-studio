@@ -197,6 +197,68 @@ class Router:
             return "local"
         return self.vault.get_key(provider.id)
 
+    async def discover_models(
+        self,
+        provider_id: str,
+        *,
+        base_url: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> dict[str, Any]:
+        provider = PROVIDER_BY_ID.get(provider_id)
+        if provider is None:
+            raise ProviderError(f"unknown provider {provider_id}")
+        key = self._key(provider) or ""
+        base = (base_url or provider.base_url).rstrip("/")
+        headers: dict[str, str] = {}
+        if provider.kind == "anthropic":
+            url = base + "/v1/models"
+            headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
+        elif provider_id == "gemini":
+            url = "https://generativelanguage.googleapis.com/v1beta/models"
+            headers = {"x-goog-api-key": key}
+        elif provider.category == "local":
+            url = base + "/api/tags" if "11434" in base else base + "/models"
+            headers = {"authorization": f"Bearer {key or 'local'}"}
+        elif provider_id == "pollinations":
+            url = "https://text.pollinations.ai/models"
+        else:
+            url = base + "/models"
+            headers = {"authorization": f"Bearer {key}"}
+        try:
+            async with httpx.AsyncClient(timeout=20, transport=transport) as client:
+                response = await client.get(url, headers=headers)
+            if response.status_code >= 400:
+                raise ProviderError(f"HTTP {response.status_code}")
+            payload = response.json()
+            models: list[str] = []
+            if isinstance(payload, dict):
+                rows = payload.get("data") or payload.get("models") or payload.get("tags") or []
+                for row in rows:
+                    if isinstance(row, str):
+                        models.append(row)
+                    elif isinstance(row, dict):
+                        name = row.get("id") or row.get("name") or row.get("model")
+                        if name:
+                            models.append(str(name).split("/")[-1] if provider_id == "gemini" else str(name))
+            elif isinstance(payload, list):
+                models = [str(item.get("id") if isinstance(item, dict) else item) for item in payload]
+            return {"provider": provider_id, "models": sorted(set(models)), "source": "live", "endpoint": url}
+        except Exception as error:
+            curated = {
+                "anthropic": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
+                "openai": ["gpt-4o-mini", "gpt-4o", "o1-mini"],
+                "gemini": ["gemini-2.0-flash", "gemini-1.5-pro"],
+                "ollama": ["llama3.2", "qwen2.5", "mistral"],
+            }.get(provider_id, [])
+            return {
+                "provider": provider_id,
+                "models": curated,
+                "source": "curated",
+                "endpoint": url,
+                "error": str(error)[:200],
+                "manual_entry": True,
+            }
+
     async def complete(
         self,
         stage: str,

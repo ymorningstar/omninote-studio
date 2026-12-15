@@ -110,3 +110,20 @@ def test_api_auth_and_workflow(tmp_path: Path, monkeypatch) -> None:
         assert semantic["kind"] == "answer"
         assert client.post("/api/studio",json={"kind":"mindmap"}).json()["kind"] == "mindmap"
         assert client.get("/api/providers").json()["vault"]["cipher"] == "AES-256-GCM"
+
+def test_live_model_discovery_and_fallback(tmp_path: Path) -> None:
+    vault=Vault(tmp_path/"disc.db","correct-horse-battery"); vault.set_key("openai","key-value-123")
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200,json={"data":[{"id":"gpt-live-a"},{"id":"gpt-live-b"}]})
+        return httpx.Response(404)
+    router=Router(vault,tmp_path/"usage.db",clock=lambda: 1000.0,sleep=lambda _: asyncio.sleep(0))
+    result=asyncio.run(router.discover_models("openai",transport=httpx.MockTransport(handler)))
+    assert result["source"]=="live"
+    assert "gpt-live-a" in result["models"]
+
+    def failing(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500)
+    fallback=asyncio.run(router.discover_models("openai",transport=httpx.MockTransport(failing)))
+    assert fallback["source"]=="curated"
+    assert fallback["manual_entry"] is True
