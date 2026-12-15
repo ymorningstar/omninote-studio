@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omninote-studio"
+version = "0.1.0"
+description = "LAN-accessible, source-grounded notebook studio with hybrid FTS5 search, DuckDB SQL routing, and an encrypted BYOK vault"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Youssif Abdelfattah", email = "ymorningstar@users.noreply.github.com" }]
+keywords = ["notebook", "rag", "fts5", "duckdb", "byok", "fastapi", "react", "rtl"]
+dependencies = [
+  "fastapi>=0.115", "uvicorn>=0.30", "cryptography>=44", "duckdb>=1.2",
+  "openpyxl>=3.1", "python-pptx>=1.0", "python-multipart>=0.0.20", "httpx>=0.27",
+  "numpy>=2.0", "onnxruntime>=1.20", "tokenizers>=0.20", "huggingface-hub>=0.27",
+  "pymupdf>=1.24",
+]
+[project.optional-dependencies]
+dev = ["pytest>=8", "pillow>=11"]
+[project.scripts]
+omninote = "omninote.cli:main"
+[tool.setuptools]
+package-dir = { "" = "src" }
+packages = ["omninote"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: exercises the real ONNX model or DuckDB"]
