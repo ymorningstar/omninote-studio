@@ -43,6 +43,10 @@ flowchart LR
     vault["AES-GCM BYOK vault<br/>65 providers"] --> router["fallback + breaker"]
 ```
 
+## Windows download
+
+**[Download OmniNote Studio v0.2.0](https://github.com/ymorningstar/omninote-studio/releases/latest)** — `OmniNoteStudio-windows-x64.zip` is a PyInstaller desktop launcher: first-run PIN/vault setup, local server, and the React studio in your browser. No terminal needed.
+
 ## Quickstart
 
 ```bash

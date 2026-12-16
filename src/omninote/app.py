@@ -131,7 +131,7 @@ def create_app(
 
     knowledge = index or KnowledgeIndex(settings.database)
     table_store = tables or TableStore(settings.duckdb)
-    secret_vault = vault or Vault("vault.db", settings.vault_passphrase)
+    secret_vault = vault or Vault(str(Path(settings.database).parent / "vault.db"), settings.vault_passphrase)
     provider_router = router or Router(secret_vault, "usage.db")
 
     app = FastAPI(title="omninote-studio", version="0.1.0")
