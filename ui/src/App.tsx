@@ -179,6 +179,12 @@ function App() {
   const [kind, setKind] = useState("podcast");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [providersOpen, setProvidersOpen] = useState(false);
+  const [providers, setProviders] = useState<Array<{id:string;name:string;category:string;configured:boolean}>>([]);
+  const [providerId, setProviderId] = useState("openai");
+  const [apiKey, setApiKey] = useState("");
+  const [models, setModels] = useState<string[]>([]);
+  const [providerNote, setProviderNote] = useState("");
   const copy = COPY[lang];
 
   useEffect(() => {
@@ -255,6 +261,9 @@ function App() {
     }
   }
 
+  async function openProviders() { setProvidersOpen(true); setProviderNote(""); try { const data=await api<{providers:Array<{id:string;name:string;category:string;configured:boolean}>}>("/api/providers"); setProviders(data.providers); } catch(cause){setProviderNote((cause as Error).message)} }
+  async function saveKey() { if(!apiKey.trim()){setProviderNote("Paste a provider API key first.");return} try{ await api(`/api/providers/${providerId}/key`,{method:"POST",body:JSON.stringify({api_key:apiKey.trim()})}); setApiKey(""); setProviderNote("Key encrypted in the local AES-GCM vault."); await openProviders(); }catch(cause){setProviderNote((cause as Error).message)} }
+  async function discoverModels() { setProviderNote("Querying the provider…"); try{ const data=await api<{models:string[];source:string;error?:string}>(`/api/providers/${providerId}/discover`); setModels(data.models); setProviderNote(`Source: ${data.source}${data.error?` · ${data.error}`:""}. Manual model entry is always allowed.`); }catch(cause){setProviderNote((cause as Error).message)} }
   async function generate() {
     setBusy(true);
     setError(null);
@@ -296,6 +305,7 @@ function App() {
         <div className="wordmark"><span>ON</span> Omni<em>Note</em> <small>Studio</small></div>
         <div className="top-actions">
           <span className="vault-chip">{copy.vault} · {copy.provider}</span>
+          <button className="ghost" onClick={() => void openProviders()}>Providers</button>
           <button className="ghost" onClick={() => setLang(lang === "en" ? "ar" : "en")}>{copy.rtl}</button>
           <button className="ghost" onClick={() => void api("/api/auth/logout", { method: "POST", body: "{}" }).then(() => setAuthed(false))}>{copy.logout}</button>
         </div>
@@ -385,6 +395,18 @@ function App() {
           </section>
         </main>
       </div>
+      {providersOpen && (
+        <div className="provider-backdrop" onClick={() => setProvidersOpen(false)}>
+          <div className="provider-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="provider-head"><div><p className="eyebrow">BYOK · 65 providers</p><h2>Provider vault</h2></div><button className="close" onClick={() => setProvidersOpen(false)}>×</button></div>
+            <p className="muted">Keys are encrypted with AES-256-GCM under the local vault passphrase. They never enter SQLite, logs, or responses.</p>
+            <label className="provider-label">Provider<select value={providerId} onChange={(e) => { setProviderId(e.target.value); setModels([]); }}>{providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}{provider.configured ? " ✓" : ""} · {provider.category}</option>)}</select></label>
+            <div className="provider-key"><input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="API key (write-only)"/><button className="secondary" onClick={() => void saveKey()}>Save encrypted</button></div>
+            <div className="provider-actions"><button className="secondary" onClick={() => void discoverModels()}>Discover models</button><span className="muted">{providerNote}</span></div>
+            {models.length > 0 && <div className="model-list">{models.map((model) => <button key={model} onClick={() => void navigator.clipboard?.writeText(model)} title="Copy model id">{model}</button>)}</div>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
