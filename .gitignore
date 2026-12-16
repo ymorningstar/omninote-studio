@@ -15,3 +15,7 @@ test_*.duckdb
 
 *.db-wal
 *.db-shm
+
+build/
+dist/
+*.zip
